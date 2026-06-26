@@ -18,7 +18,7 @@ int main() {
 
     // A spread across the parameter space so you can see what each knob does.
     std::vector<ShapeSpec> specs = {
-        { 8,  0.0, 0.00, "N=8  reg   smooth"  },
+        { 8,  0.20, 0.80, "N=8  reg   smooth"  },
         { 8,  0.0, 0.40, "N=8  reg   noisy"   },
         { 8,  0.5, 0.00, "N=8  irreg smooth"  },
         { 38,  0.5, 0.40, "N=8  irreg noisy"   },
