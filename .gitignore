@@ -1,0 +1,18 @@
+# Music library (local only)
+/audios/
+
+# Firmware build output
+build/
+*.elf
+*.hex
+*.bin
+*.map
+
+# KiCad local state
+*-backups/
+*.kicad_prl
+fp-info-cache
+~*.lck
+
+# OS
+.DS_Store
