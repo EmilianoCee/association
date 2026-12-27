@@ -1,0 +1,45 @@
+# --- macOS ---
+.DS_Store
+
+# --- KiCad ---
+# Keep: *.kicad_pro, *.kicad_sch, *.kicad_pcb, *.kicad_sym, *.kicad_mod,
+#       *.kicad_dru, sym-lib-table, fp-lib-table
+# Per-user view state (open layers, zoom, selection filter)
+*.kicad_prl
+# Lock files, present while a project is open
+~*.lck
+# Backups, autosaves and local history
+*-backups/
+.history/
+_autosave-*
+*.kicad_sch-bak
+*.kicad_pcb-bak
+*.bak
+*.bck
+*~
+# Caches
+fp-info-cache
+# Netlist and autorouter exchange files (regenerated on export)
+/hardware/**/*.net
+/hardware/**/*.dsn
+/hardware/**/*.ses
+
+# --- STM32CubeIDE ---
+# Keep: .project, .cproject, *.ioc, *.ld, Startup/, Src/, Inc/, Core/, Drivers/
+# Build output folders
+Debug/
+Release/
+# Build products, in case they land outside those folders
+*.o
+*.d
+*.su
+*.cyclo
+*.elf
+*.map
+/devboard-stm32/**/*.bin
+/devboard-stm32/**/*.hex
+/devboard-stm32/**/*.list
+# IDE workspace state and per-machine compiler discovery
+.metadata/
+RemoteSystemsTempFiles/
+**/.settings/language.settings.xml
