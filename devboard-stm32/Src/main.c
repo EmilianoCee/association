@@ -22,8 +22,133 @@
   #warning "FPU is not initialized, but the project is compiling for an FPU. Please initialize the FPU before use."
 #endif
 
-int main(void)
-{
-    /* Loop forever */
-	for(;;);
+#define REG(addr) (*(volatile uint32_t *)(addr))
+
+#define RCC_AHB1ENR  REG(0x40023830)
+#define RCC_APB1ENR  REG(0x40023840)
+#define GPIOA_MODER  REG(0x40020000)
+#define GPIOA_ODR    REG(0x40020014)
+
+static void delay(volatile uint32_t n) { while (n--); }
+
+#define GPIOB_MODER  REG(0x40020400)
+#define GPIOB_OTYPER REG(0x40020404)
+#define GPIOB_PUPDR  REG(0x4002040C)
+#define GPIOB_AFRH   REG(0x40020424)
+
+#define I2C1_CR1     REG(0x40005400)
+#define I2C1_CR2     REG(0x40005404)
+#define I2C1_DR      REG(0x40005410)
+#define I2C1_SR1     REG(0x40005414)
+#define I2C1_SR2     REG(0x40005418)
+#define I2C1_CCR     REG(0x4000541C)
+#define I2C1_TRISE   REG(0x40005420)
+
+static void i2c_init(void) {
+    RCC_AHB1ENR |= 1 << 1;                    // clock to GPIOB
+    RCC_APB1ENR |= 1 << 21;                   // clock to I2C1
+
+    GPIOB_OTYPER |= (1 << 8) | (1 << 9);      // open-drain
+    GPIOB_PUPDR  |= (1 << 16) | (1 << 18);    // weak pull-ups
+    GPIOB_AFRH   |= (4 << 0) | (4 << 4);      // AF4 = I2C1
+    GPIOB_MODER  |= (2 << 16) | (2 << 18);    // alternate function mode
+
+    I2C1_CR1 = 1 << 15;                       // reset the peripheral
+    I2C1_CR1 = 0;
+    I2C1_CR2 = 16;                            // its input clock is 16 MHz
+    I2C1_CCR = 80;                            // 16 MHz / (2 * 80) = 100 kHz
+    I2C1_TRISE = 17;                          // max rise time, 1000 ns
+    I2C1_CR1 = 1 << 0;                        // enable
+}
+
+static void i2c_stop(void) {
+    I2C1_CR1 |= 1 << 9;                       // STOP
+    while (I2C1_SR2 & (1 << 1));              // wait until the bus is idle
+}
+
+// START + address. Returns 1 if something ACKed, 0 if nobody did.
+static int i2c_start(uint8_t addr) {
+    I2C1_CR1 |= 1 << 8;                       // START
+    while (!(I2C1_SR1 & (1 << 0)));           // SB: start was sent
+    I2C1_DR = addr << 1;                      // 7-bit address, then 0 = write
+    while (!(I2C1_SR1 & ((1 << 1) | (1 << 10))));  // ADDR (ACK) or AF (NACK)
+    if (I2C1_SR1 & (1 << 10)) {
+        I2C1_SR1 = ~(1u << 10);               // clear AF
+        i2c_stop();
+        return 0;
+    }
+    (void)I2C1_SR2;                           // reading SR1 then SR2 clears ADDR
+    return 1;
+}
+
+static void i2c_write(uint8_t byte) {
+    I2C1_DR = byte;
+    while (!(I2C1_SR1 & (1 << 2)));           // BTF: byte sent and ACKed
+}
+
+volatile uint8_t found_addr;
+
+static void i2c_scan(void) {
+    for (uint8_t a = 0x08; a < 0x78; a++) {
+        if (i2c_start(a)) {
+            i2c_stop();
+            found_addr = a;
+            return;
+        }
+    }
+}
+
+static uint8_t fb[1024];                      // 128 x 64 pixels, 1 bit each
+
+static void oled_cmd(const uint8_t *cmds, int n) {
+    if (!i2c_start(found_addr)) return;
+    i2c_write(0x00);                          // control byte: commands follow
+    for (int i = 0; i < n; i++) i2c_write(cmds[i]);
+    i2c_stop();
+}
+
+static void oled_init(void) {
+    static const uint8_t init[] = {
+        0xAE,                                 // display off
+        0x20, 0x00,                           // walk memory left to right
+        0x8D, 0x14,                           // charge pump on
+        0xA1, 0xC8,                           // put (0,0) at top left
+        0xAF,                                 // display on
+    };
+    oled_cmd(init, sizeof init);
+}
+
+static void oled_show(void) {
+    static const uint8_t home[] = { 0x21, 0, 127, 0x22, 0, 7 };
+    oled_cmd(home, sizeof home);              // back to the top-left corner
+    if (!i2c_start(found_addr)) return;
+    i2c_write(0x40);                          // control byte: pixels follow
+    for (int i = 0; i < 1024; i++) i2c_write(fb[i]);
+    i2c_stop();
+}
+
+static void pixel(int x, int y) {
+    if (x < 0 || x > 127 || y < 0 || y > 63) return;
+    fb[x + (y / 8) * 128] |= 1 << (y % 8);
+}
+
+int main(void) {
+    RCC_AHB1ENR |= 1 << 0;
+    GPIOA_MODER |= 1 << 10;
+
+    delay(200000);                            // let the display power up
+    i2c_init();
+    i2c_scan();
+
+    if (found_addr) {
+        oled_init();
+        for (int x = 0; x < 128; x++) { pixel(x, 0); pixel(x, 63); pixel(x, x / 2); }
+        for (int y = 0; y < 64; y++)  { pixel(0, y); pixel(127, y); }
+        oled_show();
+    }
+
+    for (;;) {
+        GPIOA_ODR ^= 1 << 5;
+        delay(found_addr ? 1000000 : 100000); // slow = found, fast = not found
+    }
 }
