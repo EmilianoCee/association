@@ -1,6 +1,9 @@
 # --- Music library (local only, never commit) ---
 /audios/
 
+# --- Planning notes and AI documents (local only) ---
+/docs/
+
 # --- macOS ---
 .DS_Store
 
