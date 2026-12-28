@@ -1,3 +1,6 @@
+# --- Music library (local only, never commit) ---
+/audios/
+
 # --- macOS ---
 .DS_Store
 
